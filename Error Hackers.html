@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>⚡ NetBreach // Access Gate</title>
+<style>
+  :root{
+    --bg:#07090f; --panel:#0b1220; --accent:#26ffe6; --accent2:#8a2be2; --danger:#ff3b81; --ok:#38ef7d;
+    --text:#d6e6ff; --muted:#7d9ac4; --glow:0 0 .7rem var(--accent), 0 0 .2rem var(--accent);
+  }
+  @font-face {font-family: 'JetBrains Mono'; src: local('JetBrains Mono'), local('Menlo'), local('Consolas');}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:radial-gradient(1600px 800px at 20% -10%, #10182a 0%, #07090f 55%, #05060a 100%);color:var(--text);font-family:JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;}
+  .wrap{max-width:980px;margin:0 auto;padding:24px}
+  header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+  .brand{display:flex;gap:12px;align-items:center}
+  .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:var(--glow)}
+  h1{font-size:1.2rem;margin:0;letter-spacing:.06em}
+  .card{background:linear-gradient(180deg, rgba(38,255,230,.08), rgba(138,43,226,.06));border:1px solid rgba(38,255,230,.25);border-radius:18px;padding:18px 18px 22px;box-shadow:0 10px 40px rgba(0,0,0,.45), inset 0 0 32px rgba(38,255,230,.04)}
+  .row{display:grid;grid-template-columns:1fr;gap:18px}
+  @media(min-width:880px){.row{grid-template-columns: 1.2fr .9fr}}
+  .hint{color:var(--muted);font-size:.92rem}
+  .kbd{padding:.1rem .35rem;border:1px solid rgba(214,230,255,.2);border-radius:6px;background:rgba(214,230,255,.06)}
+  /* grid game */
+  .board{margin-top:12px;display:grid;grid-template-columns:repeat(4, minmax(64px,1fr));gap:12px}
+  .cell{aspect-ratio:1;border-radius:14px;background:#0e1628;border:1px solid rgba(38,255,230,.15);cursor:pointer;position:relative;outline:0;transition:transform .08s ease, filter .08s ease}
+  .cell::after{content:"";position:absolute;inset:0;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(138,43,226,.25), inset 0 0 28px rgba(138,43,226,.08)}
+  .cell[data-state="show"]{filter:brightness(1.6);box-shadow:0 0 22px rgba(38,255,230,.55), inset 0 0 0 1px rgba(38,255,230,.6)}
+  .cell:active{transform:scale(.98)}
+  .status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+  .bar{height:8px;border-radius:8px;background:#0c1324;border:1px solid rgba(38,255,230,.18);overflow:hidden}
+  .bar>span{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));box-shadow:0 0 16px rgba(38,255,230,.5);width:0}
+  .btn{display:inline-flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;border:1px solid rgba(38,255,230,.35);background:rgba(38,255,230,.06);color:var(--text);cursor:pointer;text-decoration:none}
+  .btn:hover{filter:brightness(1.1)}
+  .btn.secondary{border-color:rgba(138,43,226,.35);background:rgba(138,43,226,.08)}
+  .muted{opacity:.8}
+  .glitch{position:relative;display:inline-block}
+  .glitch::before,.glitch::after{content:attr(data-text);position:absolute;left:0;top:0;clip-path:inset(0 0 0 0);}
+  .glitch::before{transform:translate(-2px,-1px);color:#26ffe6;opacity:.75;mix-blend-mode:screen}
+  .glitch::after{transform:translate(2px,1px);color:#ff3b81;opacity:.75;mix-blend-mode:screen}
+  .hidden{display:none}
+  .pill{padding:.25rem .55rem;border:1px solid rgba(214,230,255,.2);border-radius:999px;font-size:.8rem;color:var(--muted)}
+  footer{margin-top:20px;display:flex;justify-content:space-between;gap:12px;align-items:center;opacity:.9}
+  .mono{font-variant-ligatures:none}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo"></div>
+        <h1><span class="glitch" data-text="NETBREACH">NETBREACH</span> · Access Gate</h1>
+      </div>
+      <span class="pill" id="difficulty-pill">difficulty: normal</span>
+    </header>
+
+    <div class="row" id="app">
+      <!-- GAME PANEL -->
+      <section class="card">
+        <h2 style="margin-top:0">Sequence Override</h2>
+        <p class="hint">Replay the flashing sequence on the grid to bypass ICE. Clear all rounds to unlock your <strong>next hint</strong>.<br>
+        <span class="kbd">Click</span> tiles in order. <span class="kbd">R</span> to restart current round.</p>
+
+        <div id="board" class="board" aria-label="hacking grid" role="group"></div>
+        
+        <div class="status">
+          <div style="flex:1">
+            <div class="hint">round <span id="round">0</span>/<span id="roundMax">0</span> · strikes <span id="strikes">0</span>/3</div>
+            <div class="bar"><span id="progress"></span></div>
+          </div>
+          <div>
+            <button class="btn" id="startBtn">▶ Start</button>
+            <button class="btn secondary" id="retryBtn">↻ Retry</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAYLOAD / HINT PANEL -->
+      <aside class="card">
+        <h3 style="margin-top:0">Payload Locker</h3>
+        <p class="hint" id="lockerCopy">Complete all rounds to decrypt the payload.</p>
+
+        <div id="payloadLocked">
+          <div class="hint">status: <span class="kbd">ENCRYPTED</span></div>
+          <div style="margin-top:10px" class="mono">hash: <span id="hash">— — —</span></div>
+        </div>
+
+        <div id="payloadUnlocked" class="hidden">
+          <div class="hint">status: <span class="kbd" style="color:var(--ok);border-color:rgba(56,239,125,.25);background:rgba(56,239,125,.08)">DECRYPTED</span></div>
+          <h4 class="glitch" data-text="NEXT HINT" style="margin:.6rem 0 .2rem 0">NEXT HINT</h4>
+          <div id="hintText" style="white-space:pre-wrap"></div>
+          <div id="continueWrap" style="margin-top:12px"></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer>
+      <span class="hint">Hotkeys: <span class="kbd">R</span> retry round · <span class="kbd">N</span> next (dev) · <span class="kbd">?</span> config</span>
+      <span class="hint">Built for GTA RP puzzle drops · by <span style="color:var(--accent)">your crew</span></span>
+    </footer>
+  </div>
+
+<script>
+/**
+ * NetBreach: lightweight, single-file browser minigame for GTA RP scavenger hunts
+ * Game: "Sequence Override" (SIMON-style). Finish N rounds -> reveal next hint.
+ *
+ * ▶ HOW TO CONFIGURE (no build tools, no servers):
+ *   - Edit CONFIG below (hint text, optional continue link, difficulty, rounds, grid size)
+ *   - Optionally set via URL params too (see examples at bottom)
+ *   - Host the file anywhere static: GitHub Pages, Netlify, Vercel, your FiveM docs server
+ *   - Security note: this is client-side. It's fine for RP; don't store real secrets.
+ */
+const CONFIG = {
+  rounds: 5,              // number of rounds to clear
+  grid: 4,                // grid dimension (4 => 4x4)
+  difficulty: "normal",   // "easy" | "normal" | "hard" (affects show speed)
+  sequenceGrow: true,     // true => sequence length increases each round
+  maxStrikes: 3,          // allowed mistakes before full reset
+  // Your hint revealed on success (supports \n for new lines)
+  hint: "Rear gate. Look for the blue dumpster by the seawall. Coordinates near the helipad.",
+  // Optional: continue button text + URL (e.g., next challenge)
+  continue: { label: "Open Navigation Packet", url: "#" },
+  // Light obfuscation: hint is base64 at runtime; you can prefill as plain text above
+};
+
+// URL param overrides (e.g., ?hint=BASE64&rounds=6&grid=3&diff=hard&next=URL&label=Text)
+(function applyURLOverrides(){
+  const p = new URLSearchParams(location.search);
+  if(p.has("rounds")) CONFIG.rounds = Math.max(1, Math.min(12, +p.get("rounds")||5));
+  if(p.has("grid"))   CONFIG.grid   = Math.max(2, Math.min(6, +p.get("grid")||4));
+  if(p.has("diff"))   CONFIG.difficulty = (p.get("diff")||"normal").toLowerCase();
+  if(p.has("hint"))   CONFIG.hint   = decodeParam(p.get("hint"));
+  if(p.has("next"))   CONFIG.continue.url = p.get("next");
+  if(p.has("label"))  CONFIG.continue.label = p.get("label");
+})();
+
+function decodeParam(val){
+  // Accept raw text or base64 (auto-detect). Encourage base64 for mild obfuscation.
+  try{
+    if(/^[A-Za-z0-9+/=]+$/.test(val)){
+      return atob(val);
+    }
+  }catch(_){/* ignore */}
+  return decodeURIComponent(val);
+}
+
+// --- Game State ---
+const state = {
+  playing:false,
+  showing:false,
+  round:0,
+  seq:[],
+  inputIndex:0,
+  strikes:0,
+};
+
+// --- Elements ---
+const boardEl = document.getElementById('board');
+const roundEl = document.getElementById('round');
+const roundMaxEl = document.getElementById('roundMax');
+const strikesEl = document.getElementById('strikes');
+const progressEl = document.getElementById('progress');
+const startBtn = document.getElementById('startBtn');
+const retryBtn = document.getElementById('retryBtn');
+const hintText = document.getElementById('hintText');
+const payloadLocked = document.getElementById('payloadLocked');
+const payloadUnlocked = document.getElementById('payloadUnlocked');
+const lockerCopy = document.getElementById('lockerCopy');
+const contWrap = document.getElementById('continueWrap');
+const hashEl = document.getElementById('hash');
+const difficultyPill = document.getElementById('difficulty-pill');
+
+// Difficulty speeds
+const SPEED = { easy: 650, normal: 520, hard: 380 };
+
+function setup(){
+  difficultyPill.textContent = `difficulty: ${CONFIG.difficulty}`;
+  roundMaxEl.textContent = CONFIG.rounds;
+  // Build grid
+  boardEl.innerHTML = '';
+  const total = CONFIG.grid * CONFIG.grid;
+  for(let i=0;i<total;i++){
+    const b = document.createElement('button');
+    b.className = 'cell';
+    b.setAttribute('aria-label', `node ${i+1}`);
+    b.dataset.idx = i;
+    b.addEventListener('click', ()=>onCell(i));
+    boardEl.appendChild(b);
+  }
+  // Controls
+  startBtn.onclick = startGame;
+  retryBtn.onclick = retryRound;
+  document.addEventListener('keydown', (e)=>{
+    if(e.key==='r' || e.key==='R') retryRound();
+    if(e.key==='?' ) showConfigHelp();
+    if(e.key==='n' || e.key==='N') nextRoundDev();
+  });
+  // locker
+  updateHash();
+}
+
+function updateHash(){
+  // lightweight checksum to show something changing (not real security)
+  const data = `${CONFIG.rounds}|${CONFIG.grid}|${CONFIG.difficulty}|${CONFIG.hint.length}`;
+  let h=0; for(let i=0;i<data.length;i++){h=(h*31 + data.charCodeAt(i))>>>0}
+  hashEl.textContent = h.toString(16).padStart(8,'0');
+}
+
+function startGame(){
+  resetAll();
+  state.playing = true;
+  nextRound();
+}
+function resetAll(){
+  state.round = 0; state.seq=[]; state.strikes=0; strikesEl.textContent = 0;
+  progressEl.style.width = '0%';
+  payloadLocked.classList.remove('hidden');
+  payloadUnlocked.classList.add('hidden');
+  lockerCopy.textContent = 'Complete all rounds to decrypt the payload.';
+}
+
+function retryRound(){
+  if(!state.playing) return;
+  showSequence();
+}
+
+function nextRound(){
+  state.round++;
+  roundEl.textContent = state.round;
+  // Grow the sequence or add one new
+  if(CONFIG.sequenceGrow){
+    if(state.seq.length===0){ state.seq = randSeq(state.round); }
+    else { state.seq = randSeq(state.round); }
+  } else {
+    state.seq.push(randInt(0, CONFIG.grid*CONFIG.grid-1));
+  }
+  state.inputIndex = 0;
+  showSequence();
+}
+function nextRoundDev(){
+  // dev hotkey to skip
+  if(state.round < CONFIG.rounds){
+    progressEl.style.width = `${(state.round/CONFIG.rounds)*100}%`;
+    nextRound();
+  }
+}
+
+function randSeq(len){
+  const arr=[]; const max=CONFIG.grid*CONFIG.grid-1; for(let i=0;i<len;i++){arr.push(randInt(0,max));} return arr;
+}
+function randInt(min,max){return Math.floor(Math.random()*(max-min+1))+min}
+
+async function showSequence(){
+  state.showing = true;
+  disableBoard(true);
+  const ms = SPEED[CONFIG.difficulty]||SPEED.normal;
+  const cells = [...boardEl.children];
+  await sleep(300);
+  for(const idx of state.seq){
+    flash(cells[idx]);
+    await sleep(ms);
+  }
+  await sleep(150);
+  state.showing = false;
+  disableBoard(false);
+}
+
+function flash(el){
+  el.dataset.state = 'show';
+  setTimeout(()=>{el.dataset.state='';}, 260);
+}
+
+function disableBoard(disabled){
+  for(const c of boardEl.children){c.disabled = disabled;}
+}
+
+function onCell(idx){
+  if(!state.playing || state.showing) return;
+  const expected = state.seq[state.inputIndex];
+  if(idx === expected){
+    state.inputIndex++;
+    if(state.inputIndex >= state.seq.length){
+      // round won
+      const pct = Math.min(100, Math.round((state.round/CONFIG.rounds)*100));
+      progressEl.style.width = pct + '%';
+      if(state.round >= CONFIG.rounds){
+        onWin();
+      } else {
+        setTimeout(nextRound, 450);
+      }
+    }
+  } else {
+    // strike
+    state.strikes++;
+    strikesEl.textContent = state.strikes;
+    shake(boardEl);
+    if(state.strikes >= CONFIG.maxStrikes){
+      // hard reset
+      lockerCopy.textContent = 'Security tripped. Session reset.';
+      startGame();
+    } else {
+      lockerCopy.textContent = `Incorrect node. ${CONFIG.maxStrikes-state.strikes} tries left.`;
+      retryRound();
+    }
+  }
+}
+
+function shake(el){
+  el.animate([
+    {transform:'translateX(0)'},
+    {transform:'translateX(-6px)'},
+    {transform:'translateX(6px)'},
+    {transform:'translateX(0)'}
+  ], {duration:200});
+}
+
+function onWin(){
+  state.playing=false;
+  progressEl.style.width = '100%';
+  // reveal payload
+  payloadLocked.classList.add('hidden');
+  payloadUnlocked.classList.remove('hidden');
+  const b64 = btoa(unescape(encodeURIComponent(CONFIG.hint)));
+  hintText.textContent = atob(b64); // mild obfuscation demo
+  lockerCopy.textContent = 'Payload unlocked. Proceed.';
+  contWrap.innerHTML = '';
+  if(CONFIG.continue && CONFIG.continue.url){
+    const a = document.createElement('a');
+    a.className='btn'; a.href = CONFIG.continue.url; a.textContent = CONFIG.continue.label||'Continue';
+    a.rel='noopener'; a.target='_blank';
+    contWrap.appendChild(a);
+  }
+}
+
+function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+
+function showConfigHelp(){
+  alert(`URL overrides:\n  rounds: ?rounds=6\n  grid:   ?grid=3 (2..6)\n  diff:   ?diff=easy|normal|hard\n  hint:   ?hint=BASE64 (use base64)\n  next:   ?next=https://...\n  label:  ?label=Open%20Next%20Stage\n\nExample:\n  ?rounds=6&grid=3&diff=hard&hint=${btoa('Dockside. Rear gate keypad. Code is the graffiti date.')}`);
+}
+
+setup();
+</script>
+</body>
+</html>
